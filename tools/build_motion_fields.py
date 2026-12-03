@@ -29,7 +29,7 @@ XX, YY = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float
 LOCAL = threading.local()
 
 
-def catalog(assets, include_xiaozhi):
+def catalog(assets):
     sheets, poses, pairs = {}, {}, set()
 
     def cell(name, row, col):
@@ -58,7 +58,7 @@ def catalog(assets, include_xiaozhi):
         link(idle,row[0])
         link(row[-1],idle)
 
-    for classic in ('Whale','Xiaozhi') if include_xiaozhi else ('Whale',):
+    for classic in ('Whale','Xiaozhi'):
         idle = cell(classic,0,0)
         for r, count in enumerate(ROW_LENGTHS):
             if classic=='Whale' and r>=9:
@@ -126,10 +126,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--assets',type=Path,default=ASSETS)
     parser.add_argument('--output',type=Path,default=ASSETS/'MotionFields.bin')
-    parser.add_argument('--without-xiaozhi',action='store_true',help=argparse.SUPPRESS)
     args=parser.parse_args()
     cv2.setNumThreads(1)
-    names,poses,pairs=catalog(args.assets,not args.without_xiaozhi)
+    names,poses,pairs=catalog(args.assets)
     def job(pair):
         a,b=pair
         return pair,encode_pair(poses[a],poses[b])
