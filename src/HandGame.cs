@@ -78,7 +78,7 @@ namespace WhaleCompanion
         private void RefreshScore()
         {
             string rule = MatchOver ? "再出拳开新场" : "先赢两局";
-            score.Text = Busy ? "准备亮牌…" : rule + "　你 " + playerWins + " ∶ " + whaleWins + " " + opponentName;
+            score.Text = Busy ? "准备亮牌…" : rule + "　你 " + playerWins + " ∶ " + whaleWins + " " + PetNames.MenuText(opponentName);
             for (int i = 2; i < menu.DropDownItems.Count; i++)
                 menu.DropDownItems[i].Enabled = !Busy;
         }

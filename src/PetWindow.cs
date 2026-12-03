@@ -31,7 +31,8 @@ namespace WhaleCompanion
         private readonly ToolStripMenuItem breakInvite = new ToolStripMenuItem("下班小憩");
         private readonly TideRadio radio;
         private readonly WhaleLetters letters;
-        private readonly PetNickname address;
+        private readonly PetNames names = new PetNames();
+        private PetNameDialog nameDialog;
         private readonly FocusSession focus;
         private readonly TreasureHunt treasure;
         private readonly HandGame handGame;
@@ -81,10 +82,9 @@ namespace WhaleCompanion
             treasure = new TreasureHunt(this, RespondToActivity);
             focus = new FocusSession(RespondToActivity);
             radio = new TideRadio(RespondToActivity);
-            address = new PetNickname();
-            letters = new WhaleLetters(() => this.animation.Look, () => address.Nickname, RespondToActivity);
+            letters = new WhaleLetters(() => this.animation.Look, names, Respond);
             letters.Menu.DropDownItems.Add(new ToolStripSeparator());
-            letters.Menu.DropDownItems.Add(address.Menu);
+            letters.Menu.DropDownItems.Add("专属称呼…", null, delegate { EditName(false); });
             var wardrobe = new ToolStripMenuItem("切换形象");
             UpdateLookLabels();
             classicItem.Click += delegate { SelectLook(CharacterLook.Classic); };
@@ -94,6 +94,10 @@ namespace WhaleCompanion
             wardrobe.DropDownItems.Add(matureItem);
             wardrobe.DropDownItems.Add(xiaozhiItem);
             petMenu.Items.Add(wardrobe);
+            var personalization = new ToolStripMenuItem("名字与称呼");
+            personalization.DropDownItems.Add("给桌宠改名…", null, delegate { EditName(true); });
+            personalization.DropDownItems.Add("更换我的称呼…", null, delegate { EditName(false); });
+            petMenu.Items.Add(personalization);
             BuildOutfitMenu();
             petMenu.Items.Add(outfits);
             invitation.DropDownItems.Add("送我飞吻", null, delegate { Interact("kiss"); });
@@ -181,7 +185,7 @@ namespace WhaleCompanion
             };
         }
 
-        private bool CanSpeak { get { return !autoHidden && Visible && !tracking && !petMenu.Visible && !speech.Visible; } }
+        private bool CanSpeak { get { return !autoHidden && Visible && nameDialog == null && !tracking && !petMenu.Visible && !speech.Visible; } }
 
         private void SetAutomaticallyHidden(bool hidden)
         {
@@ -190,6 +194,7 @@ namespace WhaleCompanion
             if (hidden)
             {
                 frameTimer.Stop();
+                if (nameDialog != null) nameDialog.DialogResult = DialogResult.Cancel;
                 if (tracking)
                 {
                     if (dragging) animation.Play("idle");
@@ -215,13 +220,46 @@ namespace WhaleCompanion
 
         private void UpdateLookLabels()
         {
+            classicItem.Text = LookMenuLabel(CharacterLook.Classic, "原版大肥鱼");
+            matureItem.Text = LookMenuLabel(CharacterLook.Xiqi, "汐绮（御姐鲸鱼娘）");
+            xiaozhiItem.Text = LookMenuLabel(CharacterLook.Xiaozhi, "小知（GPT 小伙伴）");
             classicItem.Checked = animation.Look == CharacterLook.Classic;
             matureItem.Checked = animation.MatureLook;
             xiaozhiItem.Checked = animation.Look == CharacterLook.Xiaozhi;
             outfits.Available = animation.MatureLook;
             invitation.Available = animation.MatureLook;
+            invitation.Text = PetNames.MenuText(names.Name(CharacterLook.Xiqi)) + "的邀约";
             UpdateOutfitActions();
-            handGame.SetOpponentName(animation.Look.DisplayName());
+            handGame.SetOpponentName(names.Name(animation.Look));
+        }
+
+        private string LookMenuLabel(CharacterLook look, string defaultLabel)
+        {
+            string custom = names.CustomName(look);
+            return custom.Length == 0 ? defaultLabel : PetNames.MenuText(custom) + "（" + look.DisplayName() + "）";
+        }
+
+        private void EditName(bool renamePet)
+        {
+            if (autoHidden || nameDialog != null) return;
+            speech.Hide();
+            CharacterLook look = animation.Look;
+            using (var dialog = renamePet
+                ? new PetNameDialog("给桌宠改名", "给「" + look.DisplayName() + "」取个新名字",
+                    names.CustomName(look), look.DisplayName(), "恢复默认名", value => names.SetName(look, value))
+                : new PetNameDialog("更换我的称呼", "你希望桌宠怎么称呼你？",
+                    names.Address, "", "清除称呼", names.SetAddress))
+            {
+                nameDialog = dialog;
+                DialogResult result;
+                try { result = dialog.ShowDialog(this); }
+                finally { nameDialog = null; }
+                if (result != DialogResult.OK || Disposing || IsDisposed) return;
+            }
+            UpdateLookLabels();
+            ScheduleAffection();
+            Say(renamePet ? "以后就叫我" + names.Name(look) + "吧！" :
+                names.Address.Length > 0 ? "我记住啦，以后就这么叫你。" : "好，我会直接和你打招呼。");
         }
 
         private void UpdateOutfitActions()
@@ -277,16 +315,21 @@ namespace WhaleCompanion
                 !focus.Engaged && !handGame.Busy && !treasure.Busy)
             {
                 ScheduleAffection();
-                Say(look == CharacterLook.Xiaozhi ? "小知就位！你忙你的，我在旁边翻翻书。" :
-                    animation.MatureLook ? "是我，汐绮。过来，陪我吹一会儿海风。" : "我回来啦！今天想和大肥鱼玩什么？");
+                Say(Voice(look == CharacterLook.Xiaozhi ? "{pet}就位！你忙你的，我在旁边翻翻书。" :
+                    animation.MatureLook ? "是我，{pet}。过来，陪我吹一会儿海风。" : "我回来啦！今天想和{pet}玩什么？"));
             }
         }
 
         private void RespondToActivity(string action, string line)
         {
+            Respond(action, names.AddressLine(line));
+        }
+
+        private void Respond(string action, string line)
+        {
             ScheduleAffection();
             Play(action);
-            Say(line);
+            ShowSpeech(line);
             if (action == "think" && handGame.Busy)
                 hideSpeechAt = clock.ElapsedMilliseconds + 1050;
             else if (action == "hunt")
@@ -317,7 +360,7 @@ namespace WhaleCompanion
 
         private static readonly Dictionary<string, string[]> XiqiLines = new Dictionary<string, string[]>
         {
-            { "hello", new[] { "来得正好。我叫汐绮，今晚的第一支舞留给你。", "我刚从海边回来。过来一点，发梢上还有海风。" } },
+            { "hello", new[] { "来得正好。我叫{pet}，今晚的第一支舞留给你。", "我刚从海边回来。过来一点，发梢上还有海风。" } },
             { "kiss", new[] { "嘘，别眨眼。这个吻要你亲自接住。", "我数三声。三……怎么，你已经脸红了？", "接好了。下一次，换你先开口。" } },
             { "desk", new[] { "站那么远做什么？过来一点，让我看看是谁先脸红。", "抬眼，看我。今晚最后一个预约，我留给你了。", "文件先放下。接下来这几分钟，我想听你亲口说，你想我了。" } },
             { "queen", new[] { "日程上还有一件事。抬头，看我。", "眼镜歪了？我倒觉得，是你偷偷看了我好几次。", "把椅子拉近一点。今天余下的时间，我留给你。" } },
@@ -340,19 +383,19 @@ namespace WhaleCompanion
 
         private static readonly Dictionary<string, string[]> XiaozhiLines = new Dictionary<string, string[]>
         {
-            { "hello", new[] { "小知来啦！我给你的这一页夹了枚星星书签。", "在这里！今天也想陪你写点什么。" } },
+            { "hello", new[] { "{pet}来啦！我给你的这一页夹了枚星星书签。", "在这里！今天也想陪你写点什么。" } },
             { "spontaneous", new[] { "刚想到一个好点子，第一个就想告诉你。", "书上留了个空位。我想把今天和你一起做的事写进去。" } },
-            { "wave", new[] { "看这边，小知在跟你打招呼！", "看到你啦，给你挥个手。" } },
+            { "wave", new[] { "看这边，{pet}在跟你打招呼！", "看到你啦，给你挥个手。" } },
             { "heart", new[] { "把六瓣丝带绕在一起……这颗心送给你。", "今天的第一颗小爱心，夹在你的书里啦。" } },
             { "hug", new[] { "书先放下，给你一个抱抱。", "过来一点，我把暖乎乎的拥抱留给你。" } },
             { "pat", new[] { "唔，头上的丝带都轻轻晃了一下。", "好舒服，我眯一会儿眼睛。" } },
             { "snack", new[] { "咔嚓！读书的时候果然要配饼干。", "谢谢你。另一半我们分着吃吧。" } },
             { "think", new[] { "先把最难的地方圈起来……啊，我有个想法了！", "等一下，让我再想一小会儿。" } },
-            { "tumble", new[] { "哎呀，书签飞走了！等我爬起来把它捡回来。", "翻车了……小知下一页再试一次！" } },
+            { "tumble", new[] { "哎呀，书签飞走了！等我爬起来把它捡回来。", "翻车了……{pet}下一页再试一次！" } },
             { "drum", new[] { "咚、咚咚！给你的好消息配一段鼓点。", "听，这一拍是给你的。" } },
             { "write", new[] { "写到这一页，我想把你的点子记下来。", "慢慢说，我的笔已经准备好啦。" } },
-            { "sleep", new[] { "把书合上，小知先打个小盹。", "叫我的时候轻轻碰一下就好。" } },
-            { "idle", new[] { "醒啦！刚才梦里那道题差一点就解开了。", "小知回来了。我们接着上一页？" } }
+            { "sleep", new[] { "把书合上，{pet}先打个小盹。", "叫我的时候轻轻碰一下就好。" } },
+            { "idle", new[] { "醒啦！刚才梦里那道题差一点就解开了。", "{pet}回来了。我们接着上一页？" } }
         };
 
         private static readonly string[] NurseBreakLines = {
@@ -374,8 +417,10 @@ namespace WhaleCompanion
             int index;
             if (!nextLines.TryGetValue(voiceKey, out index)) index = random.Next(choices.Length);
             nextLines[voiceKey] = (index + 1) % choices.Length;
-            return choices[index];
+            return Voice(choices[index]);
         }
+
+        private string Voice(string line) { return line.Replace("{pet}", names.Name(animation.Look)); }
 
         private void Interact(string action)
         {
@@ -386,6 +431,11 @@ namespace WhaleCompanion
         }
 
         private void Say(string line)
+        {
+            ShowSpeech(names.AddressLine(line));
+        }
+
+        private void ShowSpeech(string line)
         {
             if (autoHidden) return;
             speech.Speak(this, line);
@@ -406,12 +456,16 @@ namespace WhaleCompanion
             catch (IOException) { return null; }
         }
 
-        internal static void SavePreference(string name, object value, RegistryValueKind kind)
+        internal static bool SavePreference(string name, object value, RegistryValueKind kind)
         {
-            try { Registry.SetValue(PreferenceKey, name, value, kind); }
-            catch (UnauthorizedAccessException) { }
-            catch (SecurityException) { }
-            catch (IOException) { }
+            try
+            {
+                Registry.SetValue(PreferenceKey, name, value, kind);
+                return true;
+            }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (SecurityException) { return false; }
+            catch (IOException) { return false; }
         }
 
         private void Play(string action)
