@@ -1,0 +1,10 @@
+*.exe
+*.pdb
+/bin/
+/obj/
+/.vs/
+
+# Local, full-resolution design drafts and exported previews.
+/*.png
+/*.webp
+/src/Assets/Lanyin.png

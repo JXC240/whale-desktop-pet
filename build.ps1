@@ -1,0 +1,48 @@
+﻿param([string]$OutputPath)
+
+$ErrorActionPreference = 'Stop'
+$sourceDir = Join-Path $PSScriptRoot 'src'
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $compiler)) {
+    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+}
+
+if (-not $OutputPath) {
+    $OutputPath = Join-Path $PSScriptRoot '大肥鱼互动桌宠.exe'
+}
+$framework = Split-Path $compiler
+$kitsRoot = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -ErrorAction SilentlyContinue).KitsRoot10
+if (-not $kitsRoot) { $kitsRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10' }
+$winmd = Get-ChildItem -Path (Join-Path $kitsRoot 'UnionMetadata\*\Windows.winmd') -File |
+    Where-Object { $_.Directory.Name -match '^10\.0\.\d+\.\d+$' -and [version]$_.Directory.Name -ge [version]'10.0.17763.0' } |
+    Sort-Object { [version]$_.Directory.Name } -Descending | Select-Object -First 1
+if (-not $winmd) { throw 'Building requires Windows SDK 10.0.17763 or later.' }
+$arguments = @(
+    '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
+    '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
+    "/reference:$($winmd.FullName)", "/reference:$framework\System.Runtime.dll",
+    "/reference:$framework\System.Runtime.WindowsRuntime.dll",
+    "/out:$OutputPath",
+    "/win32manifest:$sourceDir\app.manifest",
+    "/win32icon:$sourceDir\Assets\Whale.ico",
+    "/resource:$sourceDir\Assets\Whale.png,WhaleCompanion.Whale.png",
+    "/resource:$sourceDir\Assets\Affection.png,WhaleCompanion.Affection.png",
+    "/resource:$sourceDir\Assets\Games.png,WhaleCompanion.Games.png",
+    "/resource:$sourceDir\Assets\TreasureIcons.png,WhaleCompanion.TreasureIcons.png",
+    "/resource:$sourceDir\Assets\Xiqi.png,WhaleCompanion.Xiqi.png",
+    "/resource:$sourceDir\Assets\XiqiQipao.png,WhaleCompanion.XiqiQipao.png",
+    "/resource:$sourceDir\Assets\XiqiCaptain.png,WhaleCompanion.XiqiCaptain.png",
+    "/resource:$sourceDir\Assets\XiqiSecretary.png,WhaleCompanion.XiqiSecretary.png",
+    "/resource:$sourceDir\Assets\XiqiDesk.png,WhaleCompanion.XiqiDesk.png",
+    "/resource:$sourceDir\Assets\XiqiLecturer.png,WhaleCompanion.XiqiLecturer.png",
+    "/resource:$sourceDir\Assets\XiqiNurse.png,WhaleCompanion.XiqiNurse.png",
+    "/resource:$sourceDir\Assets\XiqiChalk.png,WhaleCompanion.XiqiChalk.png",
+    "/resource:$sourceDir\Assets\XiqiSecretaryBreak.png,WhaleCompanion.XiqiSecretaryBreak.png",
+    "/resource:$sourceDir\Assets\XiqiQueenLook.png,WhaleCompanion.XiqiQueenLook.png",
+    "/resource:$sourceDir\Assets\XiqiNurseBreak.png,WhaleCompanion.XiqiNurseBreak.png",
+    "/resource:$sourceDir\Assets\XiqiGlideBridges.png,WhaleCompanion.XiqiGlideBridges.png",
+    "/resource:$sourceDir\Assets\OutfitThumbnails.png,WhaleCompanion.OutfitThumbnails.png"
+)
+$sourceFiles = (Get-ChildItem -LiteralPath $sourceDir -Filter '*.cs' -File).FullName
+& $compiler @arguments @sourceFiles
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
