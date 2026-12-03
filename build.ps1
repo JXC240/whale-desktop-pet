@@ -26,6 +26,8 @@ $arguments = @(
     "/win32manifest:$sourceDir\app.manifest",
     "/win32icon:$sourceDir\Assets\Whale.ico",
     "/resource:$sourceDir\Assets\Whale.png,WhaleCompanion.Whale.png",
+    "/resource:$sourceDir\Assets\Xiaozhi.png,WhaleCompanion.Xiaozhi.png",
+    "/resource:$sourceDir\Assets\MotionFields.bin,WhaleCompanion.MotionFields.bin",
     "/resource:$sourceDir\Assets\Affection.png,WhaleCompanion.Affection.png",
     "/resource:$sourceDir\Assets\Games.png,WhaleCompanion.Games.png",
     "/resource:$sourceDir\Assets\TreasureIcons.png,WhaleCompanion.TreasureIcons.png",

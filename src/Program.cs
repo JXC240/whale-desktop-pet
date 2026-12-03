@@ -6,8 +6,8 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("大肥鱼互动桌宠")]
-[assembly: AssemblyDescription("大肥鱼会比心、和你猜拳、去海边寻宝，也能陪你专注。原角色画稿来自 gmskywalker 的 DeepSeek 大肥鱼同人桌宠。")]
-[assembly: AssemblyVersion("1.10.0.0")]
+[assembly: AssemblyDescription("大肥鱼、汐绮和小知的 Windows 互动桌宠。大肥鱼原角色画稿来自 gmskywalker 的 DeepSeek 大肥鱼同人桌宠。")]
+[assembly: AssemblyVersion("1.11.0.0")]
 
 namespace WhaleCompanion
 {

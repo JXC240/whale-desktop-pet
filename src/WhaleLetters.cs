@@ -18,8 +18,13 @@ namespace WhaleCompanion
             { "过来，和我碰个杯。这一刻是你赢来的，我想记住你现在的笑。", "我把今天的日期写进航海日志了。旁边只添一句：你做到了。", "今晚的第一支舞留给你。慢一点，我想把这个好消息听两遍。" }
         };
 
+        private static readonly string[,] Xiaozhi = {
+            { "我在书页角上画了个结。想你的时候，就多描一笔。", "刚翻到好玩的段落，忍不住想读给你听。", "今天的书签留在这里，下次和你一起往后翻。" },
+            { "笔先放下吧。我帮你夹好这一页，回来再慢慢写。", "你歇一歇，我陪你数三次呼吸。", "写到一半也没关系，这里还有空白留给明天。" },
+            { "这次真的解开了！我想给今天画一颗大大的星。", "来，把这一页折个角。以后翻到就知道你有多棒。", "我练了三个庆祝的鼓点，现在敲给你听！" }
+        };
         private static readonly string[] Actions = { "heart", "hug", "drum" };
-        private readonly Func<bool> matureLook;
+        private readonly Func<CharacterLook> currentLook;
         private readonly Func<string> getNickname;
         private readonly Action<string, string> respond;
         private readonly Random random = new Random();
@@ -27,9 +32,9 @@ namespace WhaleCompanion
         private string[] last;
         internal ToolStripMenuItem Menu { get; private set; }
 
-        internal WhaleLetters(Func<bool> matureLook, Func<string> getNickname, Action<string, string> respond)
+        internal WhaleLetters(Func<CharacterLook> currentLook, Func<string> getNickname, Action<string, string> respond)
         {
-            this.matureLook = matureLook;
+            this.currentLook = currentLook;
             this.getNickname = getNickname;
             this.respond = respond;
             Menu = new ToolStripMenuItem("鲸落来信");
@@ -52,15 +57,15 @@ namespace WhaleCompanion
         {
             Menu.DropDownItems.Add(title, null, delegate
             {
-                bool mature = matureLook();
-                string[,] lines = mature ? Mature : Classic;
+                CharacterLook look = currentLook();
+                string[,] lines = look == CharacterLook.Xiaozhi ? Xiaozhi : look == CharacterLook.Xiqi ? Mature : Classic;
                 int count = lines.GetLength(1);
                 int pick = random.Next(count);
                 if (last != null && last[2].EndsWith(lines[occasion, pick], StringComparison.Ordinal))
                     pick = (pick + 1 + random.Next(count - 1)) % count;
                 string address = getNickname();
                 string opening = String.IsNullOrWhiteSpace(address) ? "" : address.Trim() + "，";
-                last = new[] { mature ? "汐绮" : "大肥鱼", Actions[occasion], opening + lines[occasion, pick] };
+                last = new[] { look.DisplayName(), Actions[occasion], opening + lines[occasion, pick] };
                 PetWindow.SavePreference(SavedLetter, last, RegistryValueKind.MultiString);
                 UpdateReread();
                 ReadAloud();

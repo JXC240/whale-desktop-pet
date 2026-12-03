@@ -3,6 +3,7 @@
 /bin/
 /obj/
 /.vs/
+__pycache__/
 
 # Local, full-resolution design drafts and exported previews.
 /*.png

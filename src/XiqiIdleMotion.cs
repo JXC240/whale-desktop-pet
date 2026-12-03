@@ -7,14 +7,15 @@ namespace WhaleCompanion
 {
     internal sealed class XiqiIdleMotion
     {
-        private const int Phases = 24;
-        private readonly Bitmap[,] cache = new Bitmap[4, Phases];
+        private const int Phases = 96;
+        private Bitmap previousSource, rendered;
+        private int previousPhase;
 
-        internal Bitmap Frame(Bitmap source, int column, int elapsed, int period)
+        internal Bitmap Frame(Bitmap source, int elapsed, int period)
         {
             int phase = elapsed * Phases / period;
             if (phase == 0) return source;
-            if (cache[column, phase] != null) return cache[column, phase];
+            if (source == previousSource && phase == previousPhase) return rendered;
 
             double angle = phase * (2 * Math.PI / Phases);
             var result = (Bitmap)source.Clone();
@@ -25,7 +26,10 @@ namespace WhaleCompanion
                     1.8 * Math.Sin(angle), 0.9 * (1 - Math.Cos(angle)));
                 Warp(result, new Rectangle(112, 42, 42, 66), true,
                     1.7 * (1 - Math.Cos(angle)), -4.7 * Math.Sin(angle));
-                cache[column, phase] = result;
+                Clear();
+                rendered = result;
+                previousSource = source;
+                previousPhase = phase;
                 return result;
             }
             catch
@@ -85,8 +89,8 @@ namespace WhaleCompanion
 
         internal void Clear()
         {
-            foreach (Bitmap pose in cache) if (pose != null) pose.Dispose();
-            Array.Clear(cache, 0, cache.Length);
+            if (rendered != null) rendered.Dispose();
+            rendered = previousSource = null;
         }
     }
 }

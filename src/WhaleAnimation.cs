@@ -86,17 +86,22 @@ namespace WhaleCompanion
         };
 
         private readonly Bitmap[][] frames = new Bitmap[SharedActionRows][];
+        private Bitmap[][] xiaozhiFrames;
         private Bitmap[][] xiqiFrames;
-        private readonly GlideMotion glide = new GlideMotion();
+        private readonly MotionInbetweens motion = new MotionInbetweens();
+        private readonly GlideMotion glide;
         private readonly XiqiIdleMotion idleMotion = new XiqiIdleMotion();
         private readonly Bitmap[][] glideTransitions = new Bitmap[XiqiOutfit.Choices.Length][];
         private Clip active = Clips["idle"];
         private int elapsed;
+        private int entryMs;
+        private PoseStep entrySource;
         private bool disposed;
-        private bool matureLook;
+        private CharacterLook look;
 
         internal WhaleAnimation(Bitmap atlas, Bitmap affection, Bitmap games, XiqiOutfit outfit)
         {
+            glide = new GlideMotion(motion);
             if (atlas == null)
                 throw new ArgumentNullException("atlas");
             if (affection == null)
@@ -114,6 +119,7 @@ namespace WhaleCompanion
             try
             {
                 Bitmap[] sheets = { atlas, affection, games };
+                string[] sheetNames = { "Whale.png", "Affection.png", "Games.png" };
                 int[] startingRows = { 0, OriginalRows, GameStart };
                 foreach (Clip clip in Clips.Values)
                 {
@@ -121,7 +127,7 @@ namespace WhaleCompanion
                     {
                         int group = clip.Row < OriginalRows ? 0 : (clip.Row < GameStart ? 1 : 2);
                         frames[clip.Row] = new Bitmap[clip.FrameEnds.Length];
-                        ReadFrames(sheets[group], clip.Row - startingRows[group], frames[clip.Row]);
+                        ReadFrames(sheets[group], sheetNames[group], clip.Row - startingRows[group], frames[clip.Row]);
                     }
                 }
                 ReadOutfitRows("WhaleCompanion.XiqiGlideBridges.png", glideTransitions, 0, glideTransitions.Length);
@@ -166,6 +172,8 @@ namespace WhaleCompanion
             }
             Bitmap[][] previous = xiqiFrames;
             xiqiFrames = fresh;
+            entryMs = 0;
+            entrySource = default(PoseStep);
             idleMotion.Clear();
             glide.SetRows(fresh, glideTransitions[Array.IndexOf(XiqiOutfit.Choices, next)]);
             Outfit = next;
@@ -173,7 +181,7 @@ namespace WhaleCompanion
             DisposeRows(previous);
         }
 
-        private static void ReadOutfitRows(string resource, Bitmap[][] target, int firstRow, int rows)
+        private void ReadOutfitRows(string resource, Bitmap[][] target, int firstRow, int rows)
         {
             using (Stream source = typeof(WhaleAnimation).Assembly.GetManifestResourceStream(resource))
             {
@@ -186,13 +194,13 @@ namespace WhaleCompanion
                     {
                         var cells = new Bitmap[XiqiColumns];
                         target[firstRow + row] = cells;
-                        ReadFrames(sheet, row, cells);
+                        ReadFrames(sheet, resource, row, cells);
                     }
                 }
             }
         }
 
-        private static void ReadFrames(Bitmap sheet, int row, Bitmap[] destination)
+        private void ReadFrames(Bitmap sheet, string sheetName, int row, Bitmap[] destination)
         {
             Rectangle bounds = new Rectangle(0, 0, FrameWidth, FrameHeight);
             for (int i = 0; i < destination.Length; i++)
@@ -206,18 +214,56 @@ namespace WhaleCompanion
                     canvas.PixelOffsetMode = PixelOffsetMode.Half;
                     canvas.DrawImage(sheet, bounds, source, GraphicsUnit.Pixel);
                 }
+                motion.Bind(destination[i], sheetName, row, i);
+            }
+        }
+
+        private Bitmap[][] LoadXiaozhi()
+        {
+            var result = new Bitmap[SharedActionRows][];
+            try
+            {
+                using (var stream = typeof(WhaleAnimation).Assembly.GetManifestResourceStream("WhaleCompanion.Xiaozhi.png"))
+                using (var sheet = new Bitmap(stream))
+                {
+                    if (sheet.Size != new Size(8 * FrameWidth, SharedActionRows * FrameHeight))
+                        throw new InvalidDataException("小知的动作图尺寸不正确。");
+                    foreach (var clip in Clips.Values)
+                    {
+                        if (clip.Row >= SharedActionRows) continue;
+                        result[clip.Row] = new Bitmap[clip.FrameEnds.Length];
+                        ReadFrames(sheet, "Xiaozhi.png", clip.Row, result[clip.Row]);
+                    }
+                }
+                return result;
+            }
+            catch
+            {
+                DisposeRows(result);
+                throw;
+            }
+        }
+
+        internal CharacterLook Look
+        {
+            get { return look; }
+            set
+            {
+                if (value == look) return;
+                if (value == CharacterLook.Xiaozhi && xiaozhiFrames == null)
+                    xiaozhiFrames = LoadXiaozhi();
+                if (glide.Active) Play("idle");
+                look = value;
+                entryMs = 0;
+                entrySource = default(PoseStep);
+                if (!CanPlay(active)) Play("idle");
             }
         }
 
         internal bool MatureLook
         {
-            get { return matureLook; }
-            set
-            {
-                if (value != matureLook && glide.Active) Play("idle");
-                matureLook = value;
-                if (!value && active.Row >= SharedActionRows) Play("idle");
-            }
+            get { return look == CharacterLook.Xiqi; }
+            set { Look = value ? CharacterLook.Xiqi : CharacterLook.Classic; }
         }
 
         internal Bitmap CurrentFrame
@@ -227,15 +273,80 @@ namespace WhaleCompanion
                 if (disposed)
                     throw new ObjectDisposedException("WhaleAnimation");
                 if (MatureLook && glide.Active) return glide.Current;
-                int frame = active.FrameAt(elapsed % active.Duration);
-                if (MatureLook)
-                {
-                    int column = frame * XiqiColumns / active.FrameEnds.Length;
-                    Bitmap pose = xiqiFrames[active.Row][column];
-                    return IsIdle ? idleMotion.Frame(pose, column, elapsed, active.Duration) : pose;
-                }
-                return frames[active.Row][frame];
+                int position = elapsed % active.Duration;
+                PoseStep step = SampleClip(CurrentRows, position);
+                Bitmap pose = motion.Between(step.From, step.To, step.Fraction);
+                return MatureLook && IsIdle ? idleMotion.Frame(pose, position, active.Duration) : pose;
             }
+        }
+
+        private Bitmap[][] CurrentRows
+        {
+            get { return MatureLook ? xiqiFrames : look == CharacterLook.Xiaozhi ? xiaozhiFrames : frames; }
+        }
+
+        private struct PoseStep
+        {
+            internal readonly Bitmap From, To;
+            internal readonly double Fraction;
+            internal PoseStep(Bitmap from, Bitmap to, double fraction)
+            {
+                From = from; To = to; Fraction = fraction;
+            }
+        }
+
+        private PoseStep SampleClip(Bitmap[][] poses, int position)
+        {
+            Bitmap[] row = poses[active.Row];
+            int slots = active.FrameEnds.Length;
+            int slot = active.FrameAt(position);
+            int column = slot * row.Length / slots;
+            // Some four-drawing outfits share the timing of six- or eight-drawing clips.
+            // Merge adjacent slots belonging to the same drawing before interpolating.
+            int firstSlot = (column * slots + row.Length - 1) / row.Length;
+            int endSlot = ((column + 1) * slots + row.Length - 1) / row.Length;
+            int start = firstSlot == 0 ? 0 : active.FrameEnds[firstSlot - 1];
+            int end = active.FrameEnds[endSlot - 1];
+            // A loop can begin in the middle of a held drawing (the adult sleep cycle).
+            // Its first sample must match the pose approached by the end of that loop.
+            if (active.LoopStart > start && active.LoopStart < end) start = active.LoopStart;
+            Bitmap from = row[column];
+            if (entryMs > 0 && elapsed < entryMs)
+            {
+                // Complete the partial step being shown before moving that hand or foot into a new pose.
+                double anchor = entrySource.Fraction < 0.5 ? 0 : 1;
+                int settle = (int)(entryMs * 0.7 * Math.Abs(anchor - entrySource.Fraction));
+                if (elapsed < settle)
+                    return new PoseStep(entrySource.From, entrySource.To,
+                        entrySource.Fraction + (anchor - entrySource.Fraction) * EasedProgress(elapsed, settle));
+                Bitmap key = anchor == 0 ? entrySource.From : entrySource.To;
+                return new PoseStep(key, row[0], EasedProgress(elapsed - settle, entryMs - settle));
+            }
+            if (entryMs > 0 && firstSlot == 0) start = entryMs;
+
+            bool last = endSlot == slots;
+            bool returning = last && active.Repetitions > 0 &&
+                elapsed / active.Duration == active.Repetitions - 1;
+            Bitmap to;
+            if (returning)
+            {
+                to = poses[0][0];
+                // Leave time to see the finished pose or the result of a game before returning.
+                start = Math.Max(start, end - Math.Min(540, (end - start) / 2));
+            }
+            else
+            {
+                int nextSlot = last ? active.FrameAt(active.LoopStart) : endSlot;
+                to = row[nextSlot * row.Length / slots];
+            }
+            return new PoseStep(from, to, position <= start ? 0 : EasedProgress(position - start, end - start));
+        }
+
+        private static double EasedProgress(int time, int duration)
+        {
+            double t = time / (double)duration;
+            // A little easing keeps hands from snapping to a stop without delaying the gesture.
+            return t * (0.5 + t * (1.5 - t));
         }
 
         internal bool Sleeping { get { return active == Clips["sleep"]; } }
@@ -244,6 +355,7 @@ namespace WhaleCompanion
         internal void DragTowards(int direction)
         {
             if (!MatureLook) return;
+            entryMs = 0;
             if (!glide.Active) elapsed = 0;
             glide.Move(direction);
             active = direction < 0 ? Clips["run-left"] : Clips["run-right"];
@@ -269,8 +381,18 @@ namespace WhaleCompanion
                 DragTowards(action == "run-left" ? -1 : 1);
                 return;
             }
+            bool running = active == Clips["run-left"] || active == Clips["run-right"];
+            if (!MatureLook && running && (selected == Clips["run-left"] || selected == Clips["run-right"]))
+            {
+                active = selected;
+                entryMs = 0;
+                return;
+            }
+            bool join = IsIdle && selected != Clips["idle"] || (!MatureLook && running && selected == Clips["idle"]);
+            if (join) entrySource = SampleClip(CurrentRows, elapsed % active.Duration);
             glide.Cancel();
             active = CanPlay(selected) ? selected : Clips["idle"];
+            entryMs = join ? Math.Min(130, active.FrameEnds[0] / 2) : 0;
             elapsed = 0;
         }
 
@@ -291,14 +413,17 @@ namespace WhaleCompanion
                 if (next < finish)
                 {
                     elapsed = (int)next;
+                    if (elapsed >= active.Duration) entryMs = 0;
                     return;
                 }
                 next -= finish;
                 active = Clips["idle"];
+                entryMs = 0;
             }
 
             if (next >= active.Duration)
             {
+                entryMs = 0;
                 int loopLength = active.Duration - active.LoopStart;
                 next = active.LoopStart + (next - active.LoopStart) % loopLength;
             }
@@ -312,8 +437,10 @@ namespace WhaleCompanion
             disposed = true;
             glide.Dispose();
             idleMotion.Clear();
+            motion.Dispose();
             DisposeRows(glideTransitions);
             DisposeRows(frames);
+            DisposeRows(xiaozhiFrames);
             DisposeRows(xiqiFrames);
         }
 

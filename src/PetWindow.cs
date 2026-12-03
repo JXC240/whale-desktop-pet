@@ -22,6 +22,7 @@ namespace WhaleCompanion
         private readonly ToolStripMenuItem ambientItem = new ToolStripMenuItem("偶尔说喜欢你");
         private readonly ToolStripMenuItem classicItem = new ToolStripMenuItem("原版大肥鱼");
         private readonly ToolStripMenuItem matureItem = new ToolStripMenuItem("汐绮（御姐鲸鱼娘）");
+        private readonly ToolStripMenuItem xiaozhiItem = new ToolStripMenuItem("小知（GPT 小伙伴）");
         private readonly ToolStripMenuItem outfits = new ToolStripMenuItem("换衣服");
         private readonly ToolStripMenuItem invitation = new ToolStripMenuItem("汐绮的邀约");
         private readonly ToolStripMenuItem deskInvite = new ToolStripMenuItem("桌沿邀约");
@@ -49,7 +50,6 @@ namespace WhaleCompanion
         private bool dragging;
         private Point pressPosition;
         private Point dragOffset;
-        private int lastPointerX;
         private int steeringOriginX;
         private string dragAction;
 
@@ -66,7 +66,7 @@ namespace WhaleCompanion
         {
             if (animation == null) throw new ArgumentNullException("animation");
             this.animation = animation;
-            animation.MatureLook = !Object.Equals(ReadPreference("CharacterLook"), "classic");
+            animation.Look = CharacterNames.FromPreference(ReadPreference("CharacterLook"));
             Text = "大肥鱼互动桌宠";
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
@@ -82,15 +82,17 @@ namespace WhaleCompanion
             focus = new FocusSession(RespondToActivity);
             radio = new TideRadio(RespondToActivity);
             address = new PetNickname();
-            letters = new WhaleLetters(() => this.animation.MatureLook, () => address.Nickname, RespondToActivity);
+            letters = new WhaleLetters(() => this.animation.Look, () => address.Nickname, RespondToActivity);
             letters.Menu.DropDownItems.Add(new ToolStripSeparator());
             letters.Menu.DropDownItems.Add(address.Menu);
             var wardrobe = new ToolStripMenuItem("切换形象");
             UpdateLookLabels();
-            classicItem.Click += delegate { SelectLook(false); };
-            matureItem.Click += delegate { SelectLook(true); };
+            classicItem.Click += delegate { SelectLook(CharacterLook.Classic); };
+            matureItem.Click += delegate { SelectLook(CharacterLook.Xiqi); };
+            xiaozhiItem.Click += delegate { SelectLook(CharacterLook.Xiaozhi); };
             wardrobe.DropDownItems.Add(classicItem);
             wardrobe.DropDownItems.Add(matureItem);
+            wardrobe.DropDownItems.Add(xiaozhiItem);
             petMenu.Items.Add(wardrobe);
             BuildOutfitMenu();
             petMenu.Items.Add(outfits);
@@ -140,7 +142,8 @@ namespace WhaleCompanion
                 SavePreference("AmbientAffection", ambientItem.Checked ? 1 : 0, RegistryValueKind.DWord);
                 ScheduleAffection();
                 if (ambientItem.Checked)
-                    Say(this.animation.MatureLook ? "好，下次潮声响起，我再向你说句喜欢。" : "好呀，偶尔给你送一颗小爱心。");
+                    Say(this.animation.Look == CharacterLook.Xiaozhi ? "好，那下次翻到喜欢的那一页，我就来找你。" :
+                        this.animation.MatureLook ? "好，下次潮声响起，我再向你说句喜欢。" : "好呀，偶尔给你送一颗小爱心。");
                 else
                     speech.Hide();
             };
@@ -155,7 +158,7 @@ namespace WhaleCompanion
             petMenu.Items.Add("退出", null, delegate { Close(); });
             ContextMenuStrip = petMenu;
 
-            frameTimer.Interval = 32;
+            frameTimer.Interval = 16;
             frameTimer.Tick += delegate
             {
                 if (autoHidden) return;
@@ -212,12 +215,13 @@ namespace WhaleCompanion
 
         private void UpdateLookLabels()
         {
-            classicItem.Checked = !animation.MatureLook;
+            classicItem.Checked = animation.Look == CharacterLook.Classic;
             matureItem.Checked = animation.MatureLook;
+            xiaozhiItem.Checked = animation.Look == CharacterLook.Xiaozhi;
             outfits.Available = animation.MatureLook;
             invitation.Available = animation.MatureLook;
             UpdateOutfitActions();
-            handGame.SetOpponentName(animation.MatureLook ? "汐绮" : "大肥鱼");
+            handGame.SetOpponentName(animation.Look.DisplayName());
         }
 
         private void UpdateOutfitActions()
@@ -261,18 +265,20 @@ namespace WhaleCompanion
             SavePreference(XiqiOutfit.PreferenceKey, next.Id, RegistryValueKind.String);
         }
 
-        private void SelectLook(bool mature)
+        private void SelectLook(CharacterLook look)
         {
-            if (animation.MatureLook == mature) return;
-            animation.MatureLook = mature;
+            if (animation.Look == look) return;
+            animation.Look = look;
+            speech.Hide();
             UpdateLookLabels();
-            SavePreference("CharacterLook", mature ? "xiqi" : "classic", RegistryValueKind.String);
+            SavePreference("CharacterLook", look.Id(), RegistryValueKind.String);
             RenderFrame();
             if (ambientItem.Checked && animation.IsIdle && !tracking && !speech.Visible &&
                 !focus.Engaged && !handGame.Busy && !treasure.Busy)
             {
                 ScheduleAffection();
-                Say(mature ? "是我，汐绮。过来，陪我吹一会儿海风。" : "我回来啦！今天想和大肥鱼玩什么？");
+                Say(look == CharacterLook.Xiaozhi ? "小知就位！你忙你的，我在旁边翻翻书。" :
+                    animation.MatureLook ? "是我，汐绮。过来，陪我吹一会儿海风。" : "我回来啦！今天想和大肥鱼玩什么？");
             }
         }
 
@@ -332,6 +338,23 @@ namespace WhaleCompanion
             { "idle", new[] { "我醒了。你刚才想和我说什么？", "刚梦见月光落进海里了。" } }
         };
 
+        private static readonly Dictionary<string, string[]> XiaozhiLines = new Dictionary<string, string[]>
+        {
+            { "hello", new[] { "小知来啦！我给你的这一页夹了枚星星书签。", "在这里！今天也想陪你写点什么。" } },
+            { "spontaneous", new[] { "刚想到一个好点子，第一个就想告诉你。", "书上留了个空位。我想把今天和你一起做的事写进去。" } },
+            { "wave", new[] { "看这边，小知在跟你打招呼！", "看到你啦，给你挥个手。" } },
+            { "heart", new[] { "把六瓣丝带绕在一起……这颗心送给你。", "今天的第一颗小爱心，夹在你的书里啦。" } },
+            { "hug", new[] { "书先放下，给你一个抱抱。", "过来一点，我把暖乎乎的拥抱留给你。" } },
+            { "pat", new[] { "唔，头上的丝带都轻轻晃了一下。", "好舒服，我眯一会儿眼睛。" } },
+            { "snack", new[] { "咔嚓！读书的时候果然要配饼干。", "谢谢你。另一半我们分着吃吧。" } },
+            { "think", new[] { "先把最难的地方圈起来……啊，我有个想法了！", "等一下，让我再想一小会儿。" } },
+            { "tumble", new[] { "哎呀，书签飞走了！等我爬起来把它捡回来。", "翻车了……小知下一页再试一次！" } },
+            { "drum", new[] { "咚、咚咚！给你的好消息配一段鼓点。", "听，这一拍是给你的。" } },
+            { "write", new[] { "写到这一页，我想把你的点子记下来。", "慢慢说，我的笔已经准备好啦。" } },
+            { "sleep", new[] { "把书合上，小知先打个小盹。", "叫我的时候轻轻碰一下就好。" } },
+            { "idle", new[] { "醒啦！刚才梦里那道题差一点就解开了。", "小知回来了。我们接着上一页？" } }
+        };
+
         private static readonly string[] NurseBreakLines = {
             "终于交完班了。我想光脚坐一会儿，陪我听听窗外的鸟叫吧。",
             "鞋子摆好了。来，坐我旁边，今天轮到你讲故事。",
@@ -340,8 +363,9 @@ namespace WhaleCompanion
 
         private string NextLine(string action)
         {
-            string[] choices = (animation.MatureLook ? XiqiLines : Lines)[action];
-            string voiceKey = animation.MatureLook ? "xiqi/" + action : action;
+            var lines = animation.Look == CharacterLook.Xiaozhi ? XiaozhiLines : animation.MatureLook ? XiqiLines : Lines;
+            string[] choices = lines[action];
+            string voiceKey = animation.Look.Id() + "/" + action;
             if (action == "break" && animation.Outfit == XiqiOutfit.Nurse)
             {
                 choices = NurseBreakLines;
@@ -436,7 +460,6 @@ namespace WhaleCompanion
             pressedHead = e.Y < ClientSize.Height * (animation.MatureLook ? 0.28 : 0.5);
             pressPosition = Cursor.Position;
             dragOffset = new Point(pressPosition.X - Left, pressPosition.Y - Top);
-            lastPointerX = pressPosition.X;
             tracking = true;
             dragging = false;
             dragAction = null;
@@ -465,27 +488,23 @@ namespace WhaleCompanion
             }
             Location = FitInside(new Point(pointer.X - dragOffset.X, pointer.Y - dragOffset.Y),
                 Screen.FromPoint(pointer).WorkingArea);
-            if (animation.MatureLook)
+            int travel = Left - steeringOriginX;
+            if (Math.Abs(travel) >= Math.Max(8, SystemInformation.DragSize.Width))
             {
-                int travel = Left - steeringOriginX;
-                if (Math.Abs(travel) >= Math.Max(8, SystemInformation.DragSize.Width))
+                steeringOriginX = Left;
+                if (animation.MatureLook) animation.DragTowards(Math.Sign(travel));
+                else
                 {
-                    steeringOriginX = Left;
-                    animation.DragTowards(Math.Sign(travel));
-                }
-                else if (starting) animation.DragTowards(0);
-                if (starting) RenderFrame();
-            }
-            else if (pointer.X != lastPointerX)
-            {
-                string next = pointer.X < lastPointerX ? "run-left" : "run-right";
-                if (next != dragAction)
-                {
-                    dragAction = next;
-                    Play(next);
+                    string next = travel < 0 ? "run-left" : "run-right";
+                    if (next != dragAction)
+                    {
+                        dragAction = next;
+                        animation.Play(next);
+                    }
                 }
             }
-            lastPointerX = pointer.X;
+            else if (starting && animation.MatureLook) animation.DragTowards(0);
+            if (starting) RenderFrame();
         }
 
         private Point FitInside(Point proposed, Rectangle workArea)
