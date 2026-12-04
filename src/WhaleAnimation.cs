@@ -21,6 +21,7 @@ namespace WhaleCompanion
         private const int ChalkRow = DeskRow + 1;
         private const int BreakRow = ChalkRow + 1;
         private const int QueenRow = BreakRow + 1;
+        private const int SceneRow = QueenRow + 1;
         private const int XiqiColumns = 4;
 
         private sealed class Clip
@@ -82,7 +83,8 @@ namespace WhaleCompanion
             { "desk",      new Clip(DeskRow, 1, 0, 900, 650, 2800, 3450) },
             { "chalk",     new Clip(ChalkRow, 1, 0, 1050, 1000, 1800, 2550) },
             { "break",     new Clip(BreakRow, 1, 0, 1150, 1500, 2000, 2350) },
-            { "queen",     new Clip(QueenRow, 1, 0, 680, 880, 2100, 1540) }
+            { "queen",     new Clip(QueenRow, 1, 0, 680, 880, 2100, 1540) },
+            { "scene",     new Clip(SceneRow, 1, 0, 1000, 1450, 2100, 4350) }
         };
 
         private readonly Bitmap[][] frames = new Bitmap[SharedActionRows][];
@@ -142,6 +144,7 @@ namespace WhaleCompanion
 
         internal XiqiOutfit Outfit { get; private set; }
         internal bool CanUseDesk { get { return CanPlay("desk"); } }
+        internal bool PlayingScene { get { return active == Clips["scene"]; } }
 
         internal bool CanPlay(string action)
         {
@@ -158,7 +161,7 @@ namespace WhaleCompanion
             if (disposed) throw new ObjectDisposedException("WhaleAnimation");
             if (next == null) throw new ArgumentNullException("next");
             if (next == Outfit) return;
-            var fresh = new Bitmap[QueenRow + 1][];
+            var fresh = new Bitmap[SceneRow + 1][];
             try
             {
                 ReadOutfitRows(next.ResourceName, fresh, 0, XiqiActionRows);
@@ -177,7 +180,7 @@ namespace WhaleCompanion
             idleMotion.Clear();
             glide.SetRows(fresh, glideTransitions[Array.IndexOf(XiqiOutfit.Choices, next)]);
             Outfit = next;
-            if (!CanPlay(active)) Play("idle");
+            if (PlayingScene || !CanPlay(active)) Play("idle");
             DisposeRows(previous);
         }
 

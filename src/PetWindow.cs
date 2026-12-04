@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -24,7 +25,9 @@ namespace WhaleCompanion
         private readonly ToolStripMenuItem matureItem = new ToolStripMenuItem("汐绮（御姐鲸鱼娘）");
         private readonly ToolStripMenuItem xiaozhiItem = new ToolStripMenuItem("小知（GPT 小伙伴）");
         private readonly ToolStripMenuItem outfits = new ToolStripMenuItem("换衣服");
+        private readonly ToolStripMenuItem displayMenu = new ToolStripMenuItem("显示大小");
         private readonly ToolStripMenuItem invitation = new ToolStripMenuItem("汐绮的邀约");
+        private readonly ToolStripMenuItem outfitScene = new ToolStripMenuItem();
         private readonly ToolStripMenuItem deskInvite = new ToolStripMenuItem("桌沿邀约");
         private readonly ToolStripMenuItem queenInvite = new ToolStripMenuItem("扶镜凝眸");
         private readonly ToolStripMenuItem chalkInvite = new ToolStripMenuItem("板书回眸");
@@ -47,6 +50,10 @@ namespace WhaleCompanion
         private bool pressedHead;
         private long lastTick;
         private Bitmap drawnFrame;
+        private Bitmap resizedFrame;
+        private static readonly int[] DisplaySizes = { 100, 125, 150, 175, 200, 225 };
+        private int displayPercent;
+        private bool sceneAnswered;
         private bool tracking;
         private bool dragging;
         private Point pressPosition;
@@ -74,8 +81,9 @@ namespace WhaleCompanion
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            ClientSize = animation.CurrentFrame.Size;
             Rectangle desktop = Screen.PrimaryScreen.WorkingArea;
+            displayPercent = ReadDisplayPercent();
+            ClientSize = FrameSize(desktop);
             Location = FitInside(new Point(desktop.Right - Width - 32, desktop.Bottom - Height - 22), desktop);
 
             handGame = new HandGame(RespondToActivity);
@@ -98,8 +106,13 @@ namespace WhaleCompanion
             personalization.DropDownItems.Add("给桌宠改名…", null, delegate { EditName(true); });
             personalization.DropDownItems.Add("更换我的称呼…", null, delegate { EditName(false); });
             petMenu.Items.Add(personalization);
+            BuildDisplayMenu();
+            petMenu.Items.Add(displayMenu);
             BuildOutfitMenu();
             petMenu.Items.Add(outfits);
+            outfitScene.Click += delegate { StartOutfitScene(); };
+            invitation.DropDownItems.Add(outfitScene);
+            invitation.DropDownItems.Add(new ToolStripSeparator());
             invitation.DropDownItems.Add("送我飞吻", null, delegate { Interact("kiss"); });
             invitation.DropDownItems.Add("为我跳支舞", null, delegate { Interact("dance"); });
             deskInvite.Click += delegate { Interact("desk"); };
@@ -195,6 +208,7 @@ namespace WhaleCompanion
             {
                 frameTimer.Stop();
                 if (nameDialog != null) nameDialog.DialogResult = DialogResult.Cancel;
+                if (animation.PlayingScene) animation.Play("idle");
                 if (tracking)
                 {
                     if (dragging) animation.Play("idle");
@@ -264,10 +278,73 @@ namespace WhaleCompanion
 
         private void UpdateOutfitActions()
         {
+            outfitScene.Text = animation.Outfit.SceneTitle;
+            outfitScene.Available = animation.CanPlay("scene");
             deskInvite.Available = animation.CanUseDesk;
             queenInvite.Available = animation.CanPlay("queen");
             chalkInvite.Available = animation.CanPlay("chalk");
             breakInvite.Available = animation.CanPlay("break");
+        }
+
+        private void StartOutfitScene()
+        {
+            if (!animation.CanPlay("scene")) return;
+            ScheduleAffection();
+            sceneAnswered = false;
+            Play("scene");
+            Say(animation.Outfit.SceneInvitation + "（轻点我回应）");
+            hideSpeechAt = clock.ElapsedMilliseconds + 8600;
+        }
+
+        private int ReadDisplayPercent()
+        {
+            object stored = ReadPreference("DisplayPercent." + animation.Look.Id());
+            return stored is int && Array.IndexOf(DisplaySizes, (int)stored) >= 0
+                ? (int)stored : animation.MatureLook ? 175 : 100;
+        }
+
+        private Size FrameSize(Rectangle workArea)
+        {
+            Size original = animation.CurrentFrame.Size;
+            double scale = Math.Min(displayPercent / 100.0,
+                Math.Min(workArea.Width / (double)original.Width, workArea.Height / (double)original.Height));
+            return new Size(Math.Max(1, (int)Math.Round(original.Width * scale)),
+                Math.Max(1, (int)Math.Round(original.Height * scale)));
+        }
+
+        private void ApplyDisplaySize()
+        {
+            Rectangle old = Bounds;
+            Rectangle work = Screen.FromRectangle(old).WorkingArea;
+            Size next = FrameSize(work);
+            if (ClientSize == next) return;
+            ClientSize = next;
+            Location = FitInside(new Point(old.X + (old.Width - Width) / 2, old.Bottom - Height), work);
+            drawnFrame = null;
+        }
+
+        private void BuildDisplayMenu()
+        {
+            ((ToolStripDropDownMenu)displayMenu.DropDown).ShowCheckMargin = true;
+            foreach (int percent in DisplaySizes)
+            {
+                var item = new ToolStripMenuItem(percent + "%") { Tag = percent };
+                item.Click += delegate
+                {
+                    if (displayPercent == percent) return;
+                    displayPercent = percent;
+                    SavePreference("DisplayPercent." + animation.Look.Id(), percent, RegistryValueKind.DWord);
+                    speech.Hide();
+                    ApplyDisplaySize();
+                    RenderFrame();
+                };
+                displayMenu.DropDownItems.Add(item);
+            }
+            displayMenu.DropDownOpening += delegate
+            {
+                foreach (ToolStripMenuItem item in displayMenu.DropDownItems)
+                    item.Checked = (int)item.Tag == displayPercent;
+            };
         }
 
         private void BuildOutfitMenu()
@@ -295,6 +372,7 @@ namespace WhaleCompanion
         private void ChangeOutfit(XiqiOutfit next)
         {
             if (!animation.MatureLook || animation.Outfit == next) return;
+            if (animation.PlayingScene) speech.Hide();
             animation.SelectOutfit(next);
             UpdateOutfitActions();
             foreach (ToolStripMenuItem item in outfits.DropDownItems)
@@ -308,6 +386,8 @@ namespace WhaleCompanion
             if (animation.Look == look) return;
             animation.Look = look;
             speech.Hide();
+            displayPercent = ReadDisplayPercent();
+            ApplyDisplaySize();
             UpdateLookLabels();
             SavePreference("CharacterLook", look.Id(), RegistryValueKind.String);
             RenderFrame();
@@ -581,6 +661,14 @@ namespace WhaleCompanion
                 animation.EndDrag();
                 RenderFrame();
             }
+            else if (animation.PlayingScene)
+            {
+                if (!sceneAnswered)
+                {
+                    sceneAnswered = true;
+                    Say(animation.Outfit.SceneReply);
+                }
+            }
             else if (animation.Sleeping) Interact("idle");
             else Interact(pressedHead ? "pat" : "wave");
         }
@@ -602,27 +690,41 @@ namespace WhaleCompanion
         {
             Bitmap frame = animation.CurrentFrame;
             if (!IsHandleCreated || frame == null || Object.ReferenceEquals(frame, drawnFrame)) return;
-            if (frame.Size != surfaceSize) CreateSurface(frame.Size);
-            Rectangle bounds = new Rectangle(Point.Empty, frame.Size);
-            BitmapData data = frame.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            Size size = ClientSize;
+            if (size != surfaceSize) CreateSurface(size);
+            Rectangle bounds = new Rectangle(Point.Empty, size);
+            Bitmap surfaceFrame = frame;
+            if (frame.Size != size)
+            {
+                if (resizedFrame == null)
+                    resizedFrame = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+                using (Graphics graphics = Graphics.FromImage(resizedFrame))
+                {
+                    graphics.CompositingMode = CompositingMode.SourceCopy;
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    graphics.DrawImage(frame, bounds, 0, 0, frame.Width, frame.Height, GraphicsUnit.Pixel);
+                }
+                surfaceFrame = resizedFrame;
+            }
+            BitmapData data = surfaceFrame.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
             try
             {
-                int rowBytes = frame.Width * 4;
+                int rowBytes = size.Width * 4;
                 if (data.Stride == rowBytes)
                 {
                     Marshal.Copy(data.Scan0, pixelBuffer, 0, pixelBuffer.Length);
                 }
                 else
                 {
-                    for (int row = 0; row < frame.Height; ++row)
+                    for (int row = 0; row < size.Height; ++row)
                         Marshal.Copy(IntPtr.Add(data.Scan0, row * data.Stride), pixelBuffer, row * rowBytes, rowBytes);
                 }
                 Marshal.Copy(pixelBuffer, 0, pixels, pixelBuffer.Length);
             }
-            finally { frame.UnlockBits(data); }
+            finally { surfaceFrame.UnlockBits(data); }
 
             Point topLeft = Location;
-            Size size = frame.Size;
             Point origin = Point.Empty;
             BlendFunction blend = new BlendFunction { SourceConstantAlpha = 255, AlphaFormat = 1 };
             if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref topLeft, ref size, memoryDC,
@@ -657,6 +759,8 @@ namespace WhaleCompanion
             if (memoryDC != IntPtr.Zero) DeleteDC(memoryDC);
             memoryDC = dib = previousObject = pixels = IntPtr.Zero;
             surfaceSize = Size.Empty;
+            if (resizedFrame != null) resizedFrame.Dispose();
+            resizedFrame = null;
             pixelBuffer = null;
             drawnFrame = null;
         }

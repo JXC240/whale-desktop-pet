@@ -22,7 +22,14 @@ ASSETS = Path(__file__).resolve().parents[1] / 'src' / 'Assets'
 W, H, STEP = 192, 208, 5
 ROW_LENGTHS = (6, 8, 8, 4, 5, 8, 6, 6, 6, 4, 4, 4, 4, 4, 4, 4, 4)
 OUTFITS = ('Xiqi', 'XiqiQipao', 'XiqiCaptain', 'XiqiSecretary', 'XiqiLecturer', 'XiqiNurse')
-SPECIAL = {3: ('XiqiDesk', 'XiqiSecretaryBreak', 'XiqiQueenLook'), 4: ('XiqiChalk',), 5: ('XiqiNurseBreak',)}
+SPECIAL = {
+    0: ('XiqiLeadDance',),
+    1: ('XiqiFan',),
+    2: ('XiqiHelm',),
+    3: ('XiqiDesk', 'XiqiSecretaryBreak', 'XiqiQueenLook', 'XiqiAppointment'),
+    4: ('XiqiChalk', 'XiqiAfterClass'),
+    5: ('XiqiNurseBreak', 'XiqiAfterShift'),
+}
 GX = np.minimum(np.arange(0, W + STEP - 1, STEP), W-1)
 GY = np.minimum(np.arange(0, H + STEP - 1, STEP), H-1)
 XX, YY = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))

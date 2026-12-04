@@ -41,6 +41,12 @@ $arguments = @(
     "/resource:$sourceDir\Assets\XiqiChalk.png,WhaleCompanion.XiqiChalk.png",
     "/resource:$sourceDir\Assets\XiqiSecretaryBreak.png,WhaleCompanion.XiqiSecretaryBreak.png",
     "/resource:$sourceDir\Assets\XiqiQueenLook.png,WhaleCompanion.XiqiQueenLook.png",
+    "/resource:$sourceDir\Assets\XiqiLeadDance.png,WhaleCompanion.XiqiLeadDance.png",
+    "/resource:$sourceDir\Assets\XiqiFan.png,WhaleCompanion.XiqiFan.png",
+    "/resource:$sourceDir\Assets\XiqiHelm.png,WhaleCompanion.XiqiHelm.png",
+    "/resource:$sourceDir\Assets\XiqiAppointment.png,WhaleCompanion.XiqiAppointment.png",
+    "/resource:$sourceDir\Assets\XiqiAfterClass.png,WhaleCompanion.XiqiAfterClass.png",
+    "/resource:$sourceDir\Assets\XiqiAfterShift.png,WhaleCompanion.XiqiAfterShift.png",
     "/resource:$sourceDir\Assets\XiqiNurseBreak.png,WhaleCompanion.XiqiNurseBreak.png",
     "/resource:$sourceDir\Assets\XiqiGlideBridges.png,WhaleCompanion.XiqiGlideBridges.png",
     "/resource:$sourceDir\Assets\OutfitThumbnails.png,WhaleCompanion.OutfitThumbnails.png"
