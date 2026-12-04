@@ -90,6 +90,7 @@ namespace WhaleCompanion
         private readonly Bitmap[][] frames = new Bitmap[SharedActionRows][];
         private Bitmap[][] xiaozhiFrames;
         private Bitmap[][] xiqiFrames;
+        private XiqiArtwork commonArtwork;
         private readonly MotionInbetweens motion = new MotionInbetweens();
         private readonly GlideMotion glide;
         private readonly XiqiIdleMotion idleMotion = new XiqiIdleMotion();
@@ -161,16 +162,34 @@ namespace WhaleCompanion
             if (disposed) throw new ObjectDisposedException("WhaleAnimation");
             if (next == null) throw new ArgumentNullException("next");
             if (next == Outfit) return;
+            int outfitIndex = Array.IndexOf(XiqiOutfit.Choices, next);
             var fresh = new Bitmap[SceneRow + 1][];
+            XiqiArtwork freshArtwork = null;
             try
             {
                 ReadOutfitRows(next.ResourceName, fresh, 0, XiqiActionRows);
+                string commonResource = next.ResourceName.Substring("WhaleCompanion.".Length)
+                    .Replace(".png", "CommonHD.png");
+                freshArtwork = new XiqiArtwork(commonResource, XiqiActionRows);
+                freshArtwork.BindCommon(motion, fresh, XiqiActionRows);
+                XiqiArtwork.BindGlide(motion, fresh, outfitIndex);
                 foreach (var sheet in next.ActionSheets)
-                    ReadOutfitRows(sheet.Value, fresh, Clips[sheet.Key].Row, 1);
+                {
+                    int row = Clips[sheet.Key].Row;
+                    ReadOutfitRows(sheet.Value, fresh, row, 1);
+                    if (row == SceneRow)
+                        XiqiArtwork.BindRow(motion, fresh[row], "XiqiScenesHD.png", outfitIndex);
+                    else
+                    {
+                        int extra = XiqiArtwork.ExtraRow(sheet.Value);
+                        if (extra >= 0) XiqiArtwork.BindRow(motion, fresh[row], "XiqiExtrasHD.png", extra);
+                    }
+                }
             }
             catch
             {
                 DisposeRows(fresh);
+                if (freshArtwork != null) freshArtwork.Dispose();
                 throw;
             }
             Bitmap[][] previous = xiqiFrames;
@@ -178,10 +197,12 @@ namespace WhaleCompanion
             entryMs = 0;
             entrySource = default(PoseStep);
             idleMotion.Clear();
-            glide.SetRows(fresh, glideTransitions[Array.IndexOf(XiqiOutfit.Choices, next)]);
+            glide.SetRows(fresh, glideTransitions[outfitIndex]);
             Outfit = next;
             if (PlayingScene || !CanPlay(active)) Play("idle");
             DisposeRows(previous);
+            if (commonArtwork != null) commonArtwork.Dispose();
+            commonArtwork = freshArtwork;
         }
 
         private void ReadOutfitRows(string resource, Bitmap[][] target, int firstRow, int rows)
@@ -269,18 +290,19 @@ namespace WhaleCompanion
             set { Look = value ? CharacterLook.Xiqi : CharacterLook.Classic; }
         }
 
-        internal Bitmap CurrentFrame
+        internal static Size LogicalSize { get { return new Size(FrameWidth, FrameHeight); } }
+        internal Bitmap CurrentFrame { get { return GetFrame(false); } }
+
+        internal Bitmap GetFrame(bool highDefinition)
         {
-            get
-            {
-                if (disposed)
-                    throw new ObjectDisposedException("WhaleAnimation");
-                if (MatureLook && glide.Active) return glide.Current;
-                int position = elapsed % active.Duration;
-                PoseStep step = SampleClip(CurrentRows, position);
-                Bitmap pose = motion.Between(step.From, step.To, step.Fraction);
-                return MatureLook && IsIdle ? idleMotion.Frame(pose, position, active.Duration) : pose;
-            }
+            if (disposed)
+                throw new ObjectDisposedException("WhaleAnimation");
+            highDefinition = MatureLook && highDefinition;
+            if (MatureLook && glide.Active) return glide.GetFrame(highDefinition);
+            int position = elapsed % active.Duration;
+            PoseStep step = SampleClip(CurrentRows, position);
+            Bitmap pose = motion.Between(step.From, step.To, step.Fraction, highDefinition);
+            return MatureLook && IsIdle ? idleMotion.Frame(pose, position, active.Duration) : pose;
         }
 
         private Bitmap[][] CurrentRows
@@ -445,9 +467,10 @@ namespace WhaleCompanion
             DisposeRows(frames);
             DisposeRows(xiaozhiFrames);
             DisposeRows(xiqiFrames);
+            if (commonArtwork != null) commonArtwork.Dispose();
         }
 
-        private static void DisposeRows(Bitmap[][] collection)
+        private void DisposeRows(Bitmap[][] collection)
         {
             if (collection == null) return;
             foreach (Bitmap[] row in collection)
@@ -457,7 +480,10 @@ namespace WhaleCompanion
                 foreach (Bitmap frame in row)
                 {
                     if (frame != null)
+                    {
+                        motion.Forget(frame);
                         frame.Dispose();
+                    }
                 }
             }
         }

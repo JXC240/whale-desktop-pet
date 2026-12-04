@@ -22,9 +22,10 @@ namespace WhaleCompanion
             try
             {
                 // Each standing outfit shares these anchors. The face, hands and heels stay still.
-                Warp(result, new Rectangle(39, 22, 36, 84), false,
+                int scale = source.Width / WhaleAnimation.LogicalSize.Width;
+                Warp(result, scale, new Rectangle(39, 22, 36, 84), false,
                     1.8 * Math.Sin(angle), 0.9 * (1 - Math.Cos(angle)));
-                Warp(result, new Rectangle(112, 42, 42, 66), true,
+                Warp(result, scale, new Rectangle(112, 42, 42, 66), true,
                     1.7 * (1 - Math.Cos(angle)), -4.7 * Math.Sin(angle));
                 Clear();
                 rendered = result;
@@ -45,8 +46,11 @@ namespace WhaleCompanion
             return t * t * (3 - 2 * t);
         }
 
-        private static void Warp(Bitmap frame, Rectangle region, bool tail, double dx, double dy)
+        private static void Warp(Bitmap frame, int scale, Rectangle region, bool tail, double dx, double dy)
         {
+            region = new Rectangle(region.X * scale, region.Y * scale, region.Width * scale, region.Height * scale);
+            dx *= scale;
+            dy *= scale;
             BitmapData data = frame.LockBits(region, ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
             try
             {
@@ -59,12 +63,12 @@ namespace WhaleCompanion
                 var output = (byte[])original.Clone();
                 for (int y = 1; y < height - 1; y++)
                 {
-                    int py = region.Top + y;
+                    double py = (region.Top + y) / (double)scale;
                     double vertical = tail ? Ease((99 - py) / 31.0) :
                         Ease((py - 24) / 28.0) * Ease((103 - py) / 15.0);
                     for (int x = 1; x < width - 1; x++)
                     {
-                        int px = region.Left + x;
+                        double px = (region.Left + x) / (double)scale;
                         double weight = vertical * (tail ? Ease((px - 113) / 26.0) : Ease((74 - px) / 20.0));
                         if (weight == 0) continue;
                         double sx = Math.Max(0, Math.Min(width - 2, x - dx * weight));

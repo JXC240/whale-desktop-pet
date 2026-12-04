@@ -107,23 +107,24 @@ namespace WhaleCompanion
             lean += Math.Max(-step, Math.Min(step, target - lean));
         }
 
-        internal Bitmap Current
+        internal Bitmap GetFrame(bool highDefinition)
         {
-            get
+            if (stage == Stage.Enter || stage == Stage.Land)
             {
-                if (stage == Stage.Enter || stage == Stage.Land)
+                if (pathTime == PathMs)
                 {
-                    if (pathTime == PathMs) return CruiseKey(pathAnchor);
-                    int segment = pathTime / BridgeMs;
-                    Bitmap from = segment == 0 ? rows[0][0] : bridge[segment - 1];
-                    Bitmap to = segment == 4 ? CruiseKey(pathAnchor) : bridge[segment];
-                    return motion.Between(from, to, (pathTime % BridgeMs) / (double)BridgeMs);
+                    Bitmap key = CruiseKey(pathAnchor);
+                    return motion.Between(key, key, 0, highDefinition);
                 }
-                int phase = cycle / PhaseMs;
-                Bitmap pose = motion.Between(CruiseKey(phase), CruiseKey((phase + 1) % PhaseCount),
-                    (cycle % PhaseMs) / (double)PhaseMs);
-                return Tilt(pose, (int)Math.Round(lean * 12));
+                int segment = pathTime / BridgeMs;
+                Bitmap from = segment == 0 ? rows[0][0] : bridge[segment - 1];
+                Bitmap to = segment == 4 ? CruiseKey(pathAnchor) : bridge[segment];
+                return motion.Between(from, to, (pathTime % BridgeMs) / (double)BridgeMs, highDefinition);
             }
+            int phase = cycle / PhaseMs;
+            Bitmap pose = motion.Between(CruiseKey(phase), CruiseKey((phase + 1) % PhaseCount),
+                (cycle % PhaseMs) / (double)PhaseMs, highDefinition);
+            return Tilt(pose, (int)Math.Round(lean * 12));
         }
 
         private Bitmap CruiseKey(int phase)

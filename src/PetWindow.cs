@@ -305,7 +305,7 @@ namespace WhaleCompanion
 
         private Size FrameSize(Rectangle workArea)
         {
-            Size original = animation.CurrentFrame.Size;
+            Size original = WhaleAnimation.LogicalSize;
             double scale = Math.Min(displayPercent / 100.0,
                 Math.Min(workArea.Width / (double)original.Width, workArea.Height / (double)original.Height));
             return new Size(Math.Max(1, (int)Math.Round(original.Width * scale)),
@@ -688,9 +688,9 @@ namespace WhaleCompanion
 
         private void RenderFrame()
         {
-            Bitmap frame = animation.CurrentFrame;
-            if (!IsHandleCreated || frame == null || Object.ReferenceEquals(frame, drawnFrame)) return;
             Size size = ClientSize;
+            Bitmap frame = animation.GetFrame(size.Width > WhaleAnimation.LogicalSize.Width);
+            if (!IsHandleCreated || frame == null || Object.ReferenceEquals(frame, drawnFrame)) return;
             if (size != surfaceSize) CreateSurface(size);
             Rectangle bounds = new Rectangle(Point.Empty, size);
             Bitmap surfaceFrame = frame;
