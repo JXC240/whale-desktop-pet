@@ -21,14 +21,19 @@ from wave_motion import encoded_pairs
 ASSETS = Path(__file__).resolve().parents[1] / 'src' / 'Assets'
 W, H, STEP = 192, 208, 5
 ROW_LENGTHS = (6, 8, 8, 4, 5, 8, 6, 6, 6, 4, 4, 4, 4, 4, 4, 4, 4)
-OUTFITS = ('Xiqi', 'XiqiQipao', 'XiqiCaptain', 'XiqiSecretary', 'XiqiLecturer', 'XiqiNurse')
+OUTFITS = ('Xiqi', 'XiqiQipao', 'XiqiCaptain', 'XiqiSecretary', 'XiqiLecturer', 'XiqiNurse',
+           'XiqiResearcher', 'XiqiMage', 'XiqiDuelist', 'XiqiFighter')
 SPECIAL = {
     0: ('XiqiLeadDance',),
     1: ('XiqiFan',),
     2: ('XiqiHelm',),
-    3: ('XiqiDesk', 'XiqiSecretaryBreak', 'XiqiQueenLook', 'XiqiAppointment'),
+    3: ('XiqiDesk', 'XiqiSecretaryBreak', 'XiqiQueenLook', 'XiqiAppointment', 'XiqiSealedLetter'),
     4: ('XiqiChalk', 'XiqiAfterClass'),
     5: ('XiqiNurseBreak', 'XiqiAfterShift'),
+    6: ('XiqiResearchNote',),
+    7: ('XiqiStarlight',),
+    8: ('XiqiVoltage',),
+    9: ('XiqiFinalRound',),
 }
 GX = np.minimum(np.arange(0, W + STEP - 1, STEP), W-1)
 GY = np.minimum(np.arange(0, H + STEP - 1, STEP), H-1)

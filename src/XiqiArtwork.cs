@@ -10,7 +10,7 @@ namespace WhaleCompanion
         private static readonly string[] ExtraRows = {
             "WhaleCompanion.XiqiDesk.png", "WhaleCompanion.XiqiChalk.png",
             "WhaleCompanion.XiqiSecretaryBreak.png", "WhaleCompanion.XiqiNurseBreak.png",
-            "WhaleCompanion.XiqiQueenLook.png"
+            "WhaleCompanion.XiqiQueenLook.png", "WhaleCompanion.XiqiSealedLetter.png"
         };
         private readonly Stream source;
         private readonly Bitmap sheet;

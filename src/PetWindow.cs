@@ -28,6 +28,7 @@ namespace WhaleCompanion
         private readonly ToolStripMenuItem displayMenu = new ToolStripMenuItem("显示大小");
         private readonly ToolStripMenuItem invitation = new ToolStripMenuItem("汐绮的邀约");
         private readonly ToolStripMenuItem outfitScene = new ToolStripMenuItem();
+        private readonly ToolStripMenuItem officeLetter = new ToolStripMenuItem("递上密函");
         private readonly ToolStripMenuItem deskInvite = new ToolStripMenuItem("桌沿邀约");
         private readonly ToolStripMenuItem queenInvite = new ToolStripMenuItem("扶镜凝眸");
         private readonly ToolStripMenuItem chalkInvite = new ToolStripMenuItem("板书回眸");
@@ -54,6 +55,7 @@ namespace WhaleCompanion
         private static readonly int[] DisplaySizes = { 100, 125, 150, 175, 200, 225 };
         private int displayPercent;
         private bool sceneAnswered;
+        private string sceneReply;
         private bool tracking;
         private bool dragging;
         private Point pressPosition;
@@ -112,6 +114,12 @@ namespace WhaleCompanion
             petMenu.Items.Add(outfits);
             outfitScene.Click += delegate { StartOutfitScene(); };
             invitation.DropDownItems.Add(outfitScene);
+            officeLetter.Click += delegate
+            {
+                StartScene("office-letter", "给你的密函。请收下，我想亲眼看看你拆开它。",
+                    "日程上只剩你这一项了。你慢慢读，我就在这里等你。");
+            };
+            invitation.DropDownItems.Add(officeLetter);
             invitation.DropDownItems.Add(new ToolStripSeparator());
             invitation.DropDownItems.Add("送我飞吻", null, delegate { Interact("kiss"); });
             invitation.DropDownItems.Add("为我跳支舞", null, delegate { Interact("dance"); });
@@ -280,6 +288,7 @@ namespace WhaleCompanion
         {
             outfitScene.Text = animation.Outfit.SceneTitle;
             outfitScene.Available = animation.CanPlay("scene");
+            officeLetter.Available = animation.CanPlay("office-letter");
             deskInvite.Available = animation.CanUseDesk;
             queenInvite.Available = animation.CanPlay("queen");
             chalkInvite.Available = animation.CanPlay("chalk");
@@ -288,11 +297,18 @@ namespace WhaleCompanion
 
         private void StartOutfitScene()
         {
-            if (!animation.CanPlay("scene")) return;
+            var outfit = animation.Outfit;
+            StartScene("scene", outfit.SceneInvitation, outfit.SceneReply);
+        }
+
+        private void StartScene(string action, string opening, string reply)
+        {
+            if (!animation.CanPlay(action)) return;
             ScheduleAffection();
             sceneAnswered = false;
-            Play("scene");
-            Say(animation.Outfit.SceneInvitation + "（轻点我回应）");
+            sceneReply = reply;
+            Play(action);
+            Say(opening + "（轻点我回应）");
             hideSpeechAt = clock.ElapsedMilliseconds + 8600;
         }
 
@@ -666,7 +682,7 @@ namespace WhaleCompanion
                 if (!sceneAnswered)
                 {
                     sceneAnswered = true;
-                    Say(animation.Outfit.SceneReply);
+                    Say(sceneReply);
                 }
             }
             else if (animation.Sleeping) Interact("idle");

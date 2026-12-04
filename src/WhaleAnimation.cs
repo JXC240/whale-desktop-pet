@@ -22,6 +22,7 @@ namespace WhaleCompanion
         private const int BreakRow = ChalkRow + 1;
         private const int QueenRow = BreakRow + 1;
         private const int SceneRow = QueenRow + 1;
+        private const int OfficeLetterRow = SceneRow + 1;
         private const int XiqiColumns = 4;
 
         private sealed class Clip
@@ -84,7 +85,8 @@ namespace WhaleCompanion
             { "chalk",     new Clip(ChalkRow, 1, 0, 1050, 1000, 1800, 2550) },
             { "break",     new Clip(BreakRow, 1, 0, 1150, 1500, 2000, 2350) },
             { "queen",     new Clip(QueenRow, 1, 0, 680, 880, 2100, 1540) },
-            { "scene",     new Clip(SceneRow, 1, 0, 1000, 1450, 2100, 4350) }
+            { "scene",     new Clip(SceneRow, 1, 0, 1000, 1450, 2100, 4350) },
+            { "office-letter", new Clip(OfficeLetterRow, 1, 0, 1150, 1350, 2100, 4300) }
         };
 
         private readonly Bitmap[][] frames = new Bitmap[SharedActionRows][];
@@ -145,7 +147,7 @@ namespace WhaleCompanion
 
         internal XiqiOutfit Outfit { get; private set; }
         internal bool CanUseDesk { get { return CanPlay("desk"); } }
-        internal bool PlayingScene { get { return active == Clips["scene"]; } }
+        internal bool PlayingScene { get { return active.Row == SceneRow || active.Row == OfficeLetterRow; } }
 
         internal bool CanPlay(string action)
         {
@@ -163,7 +165,7 @@ namespace WhaleCompanion
             if (next == null) throw new ArgumentNullException("next");
             if (next == Outfit) return;
             int outfitIndex = Array.IndexOf(XiqiOutfit.Choices, next);
-            var fresh = new Bitmap[SceneRow + 1][];
+            var fresh = new Bitmap[OfficeLetterRow + 1][];
             XiqiArtwork freshArtwork = null;
             try
             {
